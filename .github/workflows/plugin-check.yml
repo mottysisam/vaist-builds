@@ -44,7 +44,7 @@ jobs:
           sum=$( (command -v shasum > /dev/null && shasum -a 256 p.zip || sha256sum p.zip) | cut -d' ' -f1)
           echo "pluginval download: $(wc -c < p.zip | tr -d ' ') bytes, sha256 $sum"
           if [ "$sum" != "${{ matrix.pluginval_sha256 }}" ]; then echo "the download is not the pinned file"; exit 1; fi
-          if command -v unzip > /dev/null; then unzip -q p.zip; else tar -xf p.zip; fi
+          if command -v unzip > /dev/null; then unzip -q p.zip; else "$(command -v python3 || command -v python)" -m zipfile -e p.zip .; fi
           ls "$temp/pluginval/${{ matrix.pluginval_exe }}" > /dev/null
           echo "VAIST_PLUGINVAL=$temp/pluginval/${{ matrix.pluginval_exe }}" >> "$GITHUB_ENV"
           echo "VAIST_BUILD_ROOT=$temp/vaist-build" >> "$GITHUB_ENV"
