@@ -21,14 +21,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS, os: macos-14, pluginval_zip: pluginval_macOS.zip, pluginval_sha256: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f, pluginval_exe: pluginval.app/Contents/MacOS/pluginval }
-          - { name: Windows, os: windows-latest, pluginval_zip: pluginval_Windows.zip, pluginval_sha256: first-run, pluginval_exe: pluginval.exe }
+          - { name: macOS, os: macos-15, pluginval_zip: pluginval_macOS.zip, pluginval_sha256: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f, pluginval_exe: pluginval.app/Contents/MacOS/pluginval }
+          - { name: Windows, os: windows-latest, pluginval_zip: pluginval_Windows.zip, pluginval_sha256: c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab, pluginval_exe: pluginval.exe }
     defaults:
       run:
         shell: bash
     steps:
       - name: Fetch the plugin's source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: mottysisam/vaist-plugin
           ref: ${{ inputs.ref }}
@@ -43,8 +43,9 @@ jobs:
           curl -sSL -o p.zip "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/${{ matrix.pluginval_zip }}"
           sum=$( (command -v shasum > /dev/null && shasum -a 256 p.zip || sha256sum p.zip) | cut -d' ' -f1)
           echo "pluginval download: $(wc -c < p.zip | tr -d ' ') bytes, sha256 $sum"
-          if [ "${{ matrix.pluginval_sha256 }}" != "first-run" ] && [ "$sum" != "${{ matrix.pluginval_sha256 }}" ]; then echo "the download is not the pinned file"; exit 1; fi
-          unzip -q p.zip
+          if [ "$sum" != "${{ matrix.pluginval_sha256 }}" ]; then echo "the download is not the pinned file"; exit 1; fi
+          if command -v unzip > /dev/null; then unzip -q p.zip; else tar -xf p.zip; fi
+          ls "$temp/pluginval/${{ matrix.pluginval_exe }}" > /dev/null
           echo "VAIST_PLUGINVAL=$temp/pluginval/${{ matrix.pluginval_exe }}" >> "$GITHUB_ENV"
           echo "VAIST_BUILD_ROOT=$temp/vaist-build" >> "$GITHUB_ENV"
           echo "VAIST_SYSTEM=${{ matrix.name }} (${{ matrix.os }})" >> "$GITHUB_ENV"
@@ -53,7 +54,7 @@ jobs:
         run: tools/check plugins
       - name: Keep the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: report-${{ matrix.name }}
           path: ${{ env.VAIST_BUILD_ROOT }}/report.json
