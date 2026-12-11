@@ -1,0 +1,60 @@
+# Runs the vAIst plugin's own check (tools/check plugins) on GitHub's Mac and Windows machines.
+# Started by hand from the plugin's repository (tools/ci), with the commit to check. This log is public: it shows
+# results only. See docs/ci.md in the plugin's repository.
+name: Plugin check
+run-name: Plugin check ${{ inputs.ref }}
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit of the plugin's repository to check
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-14, pluginval_zip: pluginval_macOS.zip, pluginval_sha256: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f, pluginval_exe: pluginval.app/Contents/MacOS/pluginval }
+          - { name: Windows, os: windows-latest, pluginval_zip: pluginval_Windows.zip, pluginval_sha256: first-run, pluginval_exe: pluginval.exe }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch the plugin's source
+        uses: actions/checkout@v4
+        with:
+          repository: mottysisam/vaist-plugin
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.VAIST_PLUGIN_KEY }}
+          persist-credentials: false
+          path: src
+      - name: Tools
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then command -v ninja > /dev/null || brew install --quiet ninja > /dev/null 2>&1; fi
+          temp=$(if command -v cygpath > /dev/null; then cygpath -m "$RUNNER_TEMP"; else echo "$RUNNER_TEMP"; fi)
+          mkdir -p "$temp/pluginval" && cd "$temp/pluginval"
+          curl -sSL -o p.zip "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/${{ matrix.pluginval_zip }}"
+          sum=$( (command -v shasum > /dev/null && shasum -a 256 p.zip || sha256sum p.zip) | cut -d' ' -f1)
+          echo "pluginval download: $(wc -c < p.zip | tr -d ' ') bytes, sha256 $sum"
+          if [ "${{ matrix.pluginval_sha256 }}" != "first-run" ] && [ "$sum" != "${{ matrix.pluginval_sha256 }}" ]; then echo "the download is not the pinned file"; exit 1; fi
+          unzip -q p.zip
+          echo "VAIST_PLUGINVAL=$temp/pluginval/${{ matrix.pluginval_exe }}" >> "$GITHUB_ENV"
+          echo "VAIST_BUILD_ROOT=$temp/vaist-build" >> "$GITHUB_ENV"
+          echo "VAIST_SYSTEM=${{ matrix.name }} (${{ matrix.os }})" >> "$GITHUB_ENV"
+      - name: Check
+        working-directory: src
+        run: tools/check plugins
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.name }}
+          path: ${{ env.VAIST_BUILD_ROOT }}/report.json
+          if-no-files-found: warn
